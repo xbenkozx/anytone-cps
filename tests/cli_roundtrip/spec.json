@@ -1,0 +1,9 @@
+{
+  "channels": [
+    {"name": "GMRS 1", "rx": 462.5625, "tx": 462.5625, "mode": "fm", "bw": "12.5K", "power": "Low", "zone": "GMRS", "scanlist": "GMRS"},
+    {"name": "GMRS 2", "rx": 462.5875, "tx": 462.5875, "mode": "fm", "bw": "12.5K", "power": "Low", "zone": "GMRS", "scanlist": "GMRS"},
+    {"name": "W2ABC North", "rx": 444.125, "tx": 449.125, "tone_tx": 123.0, "zone": "LOCAL", "scanlist": "LOCAL"},
+    {"name": "K2ABC TS1", "rx": 444.5, "tx": 449.5, "mode": "dmr", "cc": 1, "slot": 1, "tg": 3100, "radio_id": "Alice", "zone": "LOCAL", "scanlist": "LOCAL", "rxgroup": "Local"}
+  ],
+  "zone_order": ["GMRS", "LOCAL"]
+}

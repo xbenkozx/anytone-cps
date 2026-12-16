@@ -1,0 +1,7 @@
+No.,Channel Name,Receive Frequency,Transmit Frequency,Channel Type,Transmit Power,Band Width,CTCSS/DCS Decode,CTCSS/DCS Encode,Contact TG/DMR ID,Radio ID,Busy Lock/TX Permit,Squelch Mode,PTT ID,Color Code,Slot,Scan List,Receive Group List,Talk Around(Simplex),APRS Report Type,Digital APRS Report Channel,Contact,Exclude Roaming,DMR Mode,APRS RX,SMS Confirmation
+1,GMRS 1,462.56250,462.56250,A-Analog,Low,12.5K,Off,Off,0,,Off,Carrier,Off,,,GMRS,None,Off,Off,,,Off,,,
+101,W2ABC North,444.12500,449.12500,A-Analog,High,25K,Off,123.0,0,,Off,Carrier,Off,,,LOCAL,None,On,Analog,,,Off,,Off,Off
+102,K2ABC TS1,444.50000,449.50000,D-Digital,High,12.5K,Off,Off,3100,Alice,Off,Carrier,Off,1,1,LOCAL,Local,Off,Digital,2,,Off,Repeater,Off,On
+103,K2ABC TS2,444.50000,449.50000,D-Digital,High,12.5K,Off,Off,91,Alice Portable,Off,Carrier,Off,1,2,LOCAL,Wide,Off,Digital,3,,On,DCDM TS Split,Off,Off
+301,Bob Call,444.75000,449.75000,D-Digital,High,12.5K,Off,Off,0,Alice,Off,Carrier,Off,1,1,,None,Off,Off,,Bob Private,Off,DMO Simplex,Off,Off
+302,Mix Test,462.55000,462.55000,A+D TX A,High,12.5K,D411N,D411N,0,Alice,Off,Carrier,Off,1,1,,None,Off,Off,,Bob Private,Off,DMO Simplex,On,On

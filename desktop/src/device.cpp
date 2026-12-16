@@ -4,6 +4,8 @@
 bool Device::verbose = false;
 
 constexpr int kFmSlots = 128;
+// Quick Text (prefabricated SMS) messages in the radio; the bytemap flags beyond them are zero padding.
+constexpr int kPrefabSmsCount = 100;
 
 static inline int readU32beToInt(const QByteArray& data, int offset)
 {
@@ -1207,8 +1209,7 @@ void Device::readMasterId(){
 void Device::readPrefabricatedSms()
 {
     // TODO: Implement for D168UV
-    // Presence is decided by the bytemap (1 byte per message, 0x00 = present),
-    // matching qdmr and writePrefabSms; messages are packed contiguously.
+    // Presence is decided by the bytemap (1 byte per message, 0x00 = present); message i sits in bank i / 8, slot i % 8.
     const auto* map = Anytone::Memory::Map();
     if (!map) return;
     if (map->PrefabSmsBytemap == 0) return;
@@ -1225,7 +1226,7 @@ void Device::readPrefabricatedSms()
     const int perBank     = map->PrefabSmsDataBlockSize / map->PrefabSmsDataOffset;
     const int listSize    = static_cast<int>(Anytone::Memory::prefabricated_sms_list.size());
 
-    for (int i = 0; i < bytemap.size() && i < listSize; ++i) {
+    for (int i = 0; i < kPrefabSmsCount && i < listSize && i < bytemap.size(); ++i) {
         if (!is_alive) return;
         if (static_cast<quint8>(bytemap.at(i)) != 0x00) continue; // absent
 
@@ -2387,18 +2388,15 @@ void Device::writeMasterRadioIdData(){
 void Device::writePrefabSms(){
     // TODO: Implement for D168UV
     //
-    // DISABLED: this writes the qdmr layout (bytemap at PrefabSmsBytemap +
-    // index at PrefabSmsSet + bodies at PrefabSmsData, contiguous ids), which
-    // matches qdmr byte-for-byte and lands on the radio correctly (verified by
-    // dumping the region), yet the radio's own template menu still shows
-    // nothing. Until that last gap is understood (needs a dump of a list
-    // written by the stock CPS), keep this a no-op so an "Other Data" write
-    // never touches the SMS region.
-    return;
-
+    // Layout of the stock CPS (D878UVII FW 4.00), messages packed from index 0:
+    //   PrefabSmsBytemap  100 flags (0x00 = message present, 0xff = free), then 0x2c zero bytes
+    //   PrefabSmsSet      100 list elements of 0x10 bytes: byte 2 = index of the next message (0xff after the last),
+    //                     byte 3 = the element's own index; free elements are all zero
+    //   PrefabSmsData     banks of 0x800 bytes (8 x 0x100, ASCII, at most 99 characters, zero padded), one bank every 0x40000
     const auto* map = Anytone::Memory::Map();
     if (!map) return;
     if (map->PrefabSmsBytemap == 0) return; // model without a known layout
+    if (Anytone::Memory::radio_model != Anytone::RadioModel::D878UVII_FW400) return;
 
     if(verbose) qDebug() << "Writing Prefab SMS";
 
@@ -2414,33 +2412,31 @@ void Device::writePrefabSms(){
         return;
     }
 
-    const int num = static_cast<int>(active_sms.size());
-    constexpr int kBytemapBytes    = 0x90;   // qdmr MessageBytemapElement::size
+    constexpr int kBytemapBytes    = 0x90;
     constexpr int kMaxMessageChars = 99;     // qdmr Limit::messageLength
+    constexpr int kListElement     = 0x10;
+    const int num = std::min(static_cast<int>(active_sms.size()), kPrefabSmsCount);
 
-    // Bytemap: first `num` present (0x00), rest absent (0xff)
-    QByteArray bytemap(kBytemapBytes, static_cast<char>(0xff));
-    for(int i = 0; i < num && i < kBytemapBytes; i++) bytemap[i] = 0x00;
+    QByteArray bytemap(kBytemapBytes, 0);
+    for(int i = 0; i < kPrefabSmsCount; i++) bytemap[i] = static_cast<char>(i < num ? 0x00 : 0xff);
     write_data[map->PrefabSmsBytemap] = bytemap;
 
-    // Index list (qdmr layout): entry i byte[3] = (i < num-1) ? i+1 : num-1
-    QByteArray index;
+    QByteArray index(kPrefabSmsCount * kListElement, 0);
     for(int i = 0; i < num; i++){
-        QByteArray e(0x10, 0);
-        e[0x3] = static_cast<char>(i < num - 1 ? i + 1 : num - 1);
-        index.append(e);
+        index[i * kListElement + 2] = static_cast<char>(i + 1 < num ? i + 1 : 0xff);
+        index[i * kListElement + 3] = static_cast<char>(i);
     }
     write_data[map->PrefabSmsSet] = index;
 
-    // Message bodies, packed contiguously, 8 per bank
     const int perBank = map->PrefabSmsDataBlockSize / map->PrefabSmsDataOffset;
-    for(int i = 0; i < num; i++){
-        int bank = i / perBank;
-        int slot = i % perBank;
-        int addr = map->PrefabSmsData + (bank * map->PrefabSmsDataBlockOffset) + (slot * map->PrefabSmsDataOffset);
-        QByteArray body = active_sms[i]->text.toUtf8().left(kMaxMessageChars);
-        body = body.leftJustified(map->PrefabSmsDataOffset, '\0', true);
-        write_data[addr] = body;
+    const int banks = (num + perBank - 1) / perBank;
+    for(int bank = 0; bank < banks; bank++){
+        QByteArray data(map->PrefabSmsDataBlockSize, 0);
+        for(int slot = 0; slot < perBank && bank * perBank + slot < num; slot++){
+            const QByteArray body = active_sms[bank * perBank + slot]->text.toUtf8().left(kMaxMessageChars);
+            data.replace(slot * map->PrefabSmsDataOffset, body.size(), body);
+        }
+        write_data[map->PrefabSmsData + bank * map->PrefabSmsDataBlockOffset] = data;
     }
 }
 void Device::writeRadioIdData(){

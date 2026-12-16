@@ -76,7 +76,8 @@ namespace Anytone {
         uint8_t tx_color_code_idx = 0;
         bool work_alone = false;
         bool slot_suit = false;
-        uint8_t dmr_mode_dcdm = 0;
+        // 0x21 bits 2-3: 0 DMO Simplex, 1 Repeater, 2 DCDM/Double Slot, 3 DCDM TS Split.
+        uint8_t dmr_mode = 0;
         uint8_t time_slot = 0;
         uint8_t receive_group_call_list_idx = 0;
         bool sms_confirmation = false;
@@ -84,7 +85,7 @@ namespace Anytone {
         bool auto_scan = false;
         bool data_ack_disable = false;
         bool exclude_channel_roaming = false;
-        uint8_t dmr_mode = 0;
+        bool through_mode = false;
         bool ranging = false;
         uint8_t extend_encryption = 0;
         bool send_talker_alias = false;
@@ -114,6 +115,7 @@ namespace Anytone {
         QString temp_radio_id_name;
         QString temp_scan_list_name;
         QString temp_receive_group_name;
+        QString temp_contact_name;
 
         Talkgroup *contact = nullptr;
         RadioId *radioid = nullptr;

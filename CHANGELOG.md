@@ -11,6 +11,116 @@ these numbers: `0.0.1` is the last released version and `0.11.0` is the next one
 version is stored in the file `VERSION`; the build checks that the first heading below matches it,
 and the About window shows the version and this changelog.
 
+## [0.13.0] - 2026-12-15
+
+### Added
+- **`anytone-cli`, a headless command line tool for the AT-D878UVII (firmware 4.00)**, built with
+  `-DANYTONE_BUILD_CLI=ON` (off by default; the application build is unchanged, see `cli/README.md`).
+  `read` and `peek` read a radio, `build` changes an `.atd` codeplug from CSV and JSON files (channels, zones, scan
+  lists, talkgroups, radio IDs, receive groups, roaming, contacts, friends, FM broadcast list, hot keys, prefab SMS, every
+  `optional`/`aprs` setting and the start-up, memory and priority zones), `dryrun` encodes the codeplug into an
+  in-memory radio image, decodes it and compares every field, and `write --yes` repeats that comparison before it
+  programs the radio. Only `write` sends data to a radio. A mistyped or repeated flag, a text longer than its field,
+  a codeplug without channels, a failed comparison and every unresolved name stop the command before a port is opened
+  and exit non-zero (0 ok, 1 failure, 2 refused). Verified by the ctest `cli_roundtrip` (106 checks): every file flag
+  round-trips, all 321 settings keys survive encode and decode, bytes of the image are checked for the start-up,
+  memory and priority zones, channel bits, hot keys, prefab SMS and contact records, and each refusal is exercised
+  with a port path that does not exist. `read`, `peek` and `write` were not run against a radio.
+- **Friends list import** (`--friends`, `anytone-lib/memory/friends.*`): the friend flag is bit 4 of the Call Alert
+  byte of a private-call contact. Verified by a build, a `dryrun` round trip and a search for the contact record
+  with the flag in the encoded image.
+- **Optional `Contact` column in the channel CSV import**: the name of a talkgroup or contact, resolved after all
+  files are read (an unknown or ambiguous name is an error). CSV files without the column import as before. Verified
+  by the `cli_roundtrip` channel and `dryrun` checks.
+- **`tools/make_codeplug_csv.py`** writes channel, zone and scan list CSVs from a short JSON spec and rejects a spec it
+  cannot turn into a consistent codeplug (an incomplete `zone_order`, names over 16 bytes, an unknown tone, a duplicate
+  channel). Verified by the `cli_roundtrip` spec flow and seven rejection checks.
+
+## [0.12.0] - 2026-12-15
+
+### Added
+- **Optional channel CSV columns** `APRS Report Type` (Off, Analog, Digital), `Digital APRS Report
+  Channel` (1-8), `Exclude Roaming`, `DMR Mode` (DMO Simplex, Repeater, DCDM/Double Slot, DCDM TS
+  Split; the older name "Simplex" is read as DMO Simplex) and `SMS Confirmation`. A missing column or
+  an empty cell leaves the channel as it is; a value that does not parse fails the import and names
+  the channel and the column. Verified by the new `csv-import-test`: every value of every column,
+  blank cells, absent columns, one invalid value per column.
+- **Quick Text (prefabricated SMS) is written to the radio** on the AT-D878UVII with firmware 4.00;
+  other models write nothing, and with no message in memory the radio's own are left alone. The
+  layout (bytemap, linked list, message banks of 0x800 bytes, one bank every `0x40000`, at most 99
+  bytes per message) is verified byte for byte in an in-memory radio image for 1, 3, 8, 9, 16, 17 and
+  100 messages, and by a write and read round trip, and 11 messages written to an AT-D878UVII (firmware 4.00) read back
+  from the radio in this layout.
+
+### Changed
+- **CSV import of Radio ID, Receive Group, Roaming Channel and Roaming Zone lists** fills the slots in
+  file order and refers to other lists by name; the `No.` column is not used. Every row is checked
+  (Radio ID 1-16777215; names 1-26, 1-32, 1-16 and 1-16 bytes; 1-64 members; frequencies in MHz
+  above 0 and below 1000; color code 0-14; slot 1 or 2; unique names; at most 250, 100, 250 and 64
+  entries) and a file with an invalid row is rejected as a whole, leaving the list as it was. The
+  problems are written to the log. Verified by `csv-import-test` with a file at and a file beyond
+  every limit.
+- **Contact CSV rows whose `No.` is outside the contact database** are one error (number of rows and
+  the first one) and the import fails; they were skipped with a debug line. Header-less contact
+  exports and files without a `No.` column still import, in file order.
+
+### Fixed
+- **PTT Prohibit** in the channel CSV set the Reverse flag instead. Verified: the new test fails on
+  the previous code and passes now.
+- **Receive Group Call List CSV** was read by the talk group parser and overwrote talk group slots;
+  it now has its own parser. Verified: all talk groups stay as they were.
+- **Crash on a Radio ID row with `No.` 0**, and Receive Group, Roaming Channel and Roaming Zone
+  files that imported nothing (see Changed). Verified: the Radio ID case of the test crashed on the
+  previous code.
+- **Zone import** kept the A and B channel index of the codeplug that was in memory; it resets them.
+- **Files imported before a failing file** were left unlinked, because `load()` returned before
+  `linkReferences()`. Verified by a zone file imported before a failing contact file.
+
+## [0.11.1] - 2026-12-15
+
+### Fixed
+- **Channel time slot and SMS confirmation were swapped** (D878UVII and D890UV). Byte `0x21` of the
+  channel record holds the time slot in bit 0 and the SMS confirmation in bit 1; the code had them the
+  other way round, so Slot 2 was written as slot 1 with SMS confirmation switched on, and the reverse.
+  The bits agree with qdmr (`AnytoneCodeplug::ChannelElement`). The D890UV was changed the same way;
+  qdmr has no D890UV and the change is not verified on a radio.
+- **DMR Mode of the channel dialog edited the wrong field.** The list (DMO Simplex, Repeater, DCDM/Double
+  Slot, DCDM TS Split) was bound to the "through mode" flag, bit 1 of byte `0x34`. The fields are now
+  named after what they hold: `dmr_mode` is `0x21` bits 2-3 and `through_mode` is `0x34` bit 1, and the
+  `.atd` attributes follow. Files saved by 0.11.0 and earlier (recognised by their `dmr_mode_dcdm`
+  attribute) load with the same meaning, and since they store time slot and SMS confirmation the other way
+  round they are converted while loading: writing such a file to the radio sends the same bytes as
+  before. A channel that was set to Slot 2 in the earlier version, and so never ran on slot 2, now
+  shows Slot 1 with SMS confirmation: set the slot again.
+- **Start-up channel, start-up zones and default roaming zone (D878UVII)** were written to the wrong
+  bytes. The start-up values belong at `0xd7`-`0xdb` (they went to `0xca`-`0xce`, where the auto repeater 1
+  frequencies overwrite them, so the radio never applied them); the default roaming zone belongs at
+  `0xdc` (it went to `0xd5` and replaced "address book sent with code"). Offsets as in qdmr
+  (`D878UVCodeplug::GeneralSettingsElement`).
+- **Power-on password characters and volume bar (D878UVII).** The password characters were written at
+  `0x10` of block `0x2500600`, over the second power-on line, while the decoder reads `0x20` (as in qdmr,
+  `BootSettingsElement`). The volume bar was written to `0x47` of block `0x2501400`, a byte of the first
+  call end tone frequency; the decoder reads `0x47` of block `0x2500000`.
+- **Opening an `.atd` file skipped the Prefabricated SMS section.** The loader of the optional settings
+  already stops on the next section and the caller then advanced once more, so the texts were always
+  empty after loading.
+- **Hot keys.** A digital call (call type 1 in mode Call) links its contact; the condition tested a call
+  type that does not exist, so no hot key was ever linked. "No contact" (`0xffffffff`) came back from a
+  file as contact 0 (it was read with `toInt()`). The pointer to the contact is initialised. The digital
+  call type column lists Group Call, Private Call, All Call, Hot Text, Call Tip and Status Message (it
+  offered Analog / Digital and showed blanks); the layout is qdmr's `HotKeyElement`.
+
+Verified with `xml-roundtrip-test checks` (new, 64 checks): every item above has a check that passes with
+this change and fails on the 0.11.0 sources with the field names adapted (29 of the 64 fail there). The old-format file check loads two
+channels exactly as 0.11.0 saved them and compares the bytes written to the radio with what 0.11.0
+wrote. Offsets and bits were compared with qdmr. `list-order-test synthetic` still reports 0 failures
+in 2 195 546 checks, and `xml-roundtrip-test` loses the same bytes through the file as before. The
+D890UV bits and the hot key contact link are not verified on a radio.
+
+### Tools
+- `xml-roundtrip-test checks` runs the deterministic checks (field offsets, `.atd` attribute names, loading
+  a file in the format of 0.11.0) in a few seconds, without the random images.
+
 ## [0.11.0] - 2026-11-15
 
 ### Added

@@ -1,0 +1,3 @@
+Scan List Name,Member,Member RX Frequency,Member TX Frequency,Priority Channel 1,Priority Channel 2,Revert Channel,Dwell Time,Look Back Time A,Look Back Time B,Dropout Delay
+GMRS,GMRS 1,462.56250,462.56250,,,,,,,
+LOCAL,W2ABC North|K2ABC TS1|K2ABC TS2,444.12500|444.50000|444.50000,449.12500|449.50000|449.50000,K2ABC TS1,Selected,Last Called,2.5,1.5,2.0,3.0

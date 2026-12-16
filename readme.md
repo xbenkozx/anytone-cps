@@ -245,6 +245,27 @@ against a real radio; others were removed until tested.
 
 ---
 
+# Command line tool (anytone-cli)
+`anytone-cli` builds a codeplug from CSV and JSON files and programs the radio without the GUI. It is a developer tool
+for the AT-D878UVII with firmware 4.00, built on the same library as the application, and is not part of the default
+build.
+
+    cmake -S . -B build -DANYTONE_BUILD_CLI=ON
+    cmake --build build --target anytone-cli
+
+    anytone-cli read   <port> radio.atd             # radio -> file, keep it as the backup
+    anytone-cli build  radio.atd new.atd [flags]    # change what the flags name, keep everything else
+    anytone-cli dryrun new.atd                      # encode, decode and compare, exit 1 on any difference
+    anytone-cli write  <port> new.atd --yes         # runs the dryrun check, then programs the radio
+
+Only `write` sends data to a radio, and only with `--yes`. It first runs the same check as `dryrun` and refuses a
+codeplug that does not survive it. An unknown, repeated or value-less flag is an error, and every failure exits non-zero.
+`--help` lists the commands. All flags, the CSV and JSON formats and the exit codes are described in
+[cli/README.md](cli/README.md). To run the automated test (no radio needed), configure with `-DANYTONE_BUILD_TESTS=ON`
+as well and run `ctest --test-dir build -R cli_roundtrip --output-on-failure`.
+
+---
+
 # Donations
 As this project take a quite a bit of time as well as costs to purchase new radios to be able to support them, donations are appreciated but not required.
 You can send money via paypal to k7dmg@protonmail.com.

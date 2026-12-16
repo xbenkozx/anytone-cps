@@ -1,6 +1,10 @@
 #include "hotkey.h"
 #include "talkgroup.h"
 
+const QStringList Anytone::HotkeyKey::digi_call_type_names = {
+    "Group Call", "Private Call", "All Call", "Hot Text", "Call Tip", "Status Message"
+};
+
 Anytone::Hotkey::Hotkey(){
     quick_call_list.clear();
     for(int i = 0; i < 4; i++){
@@ -82,7 +86,7 @@ void Anytone::Hotkey::load(QXmlStreamReader &xml){
                     if(attributes.hasAttribute("digi_call_type"))
                         key->digi_call_type = attributes.value("digi_call_type").toInt();
                     if(attributes.hasAttribute("call_obj"))
-                        key->call_obj = attributes.value("call_obj").toInt();
+                        key->call_obj = attributes.value("call_obj").toUInt();  // 0xffffffff (no contact) does not fit toInt()
                     if(attributes.hasAttribute("content"))
                         key->content = attributes.value("content").toInt();
                 }

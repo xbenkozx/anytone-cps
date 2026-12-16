@@ -30,8 +30,14 @@ ENDIF()
 add_subdirectory(anytone-lib)
 add_subdirectory(desktop)
 
+option(ANYTONE_BUILD_CLI "Build the headless anytone-cli tool in cli/" OFF)
+if(ANYTONE_BUILD_CLI)
+  add_subdirectory(cli)
+endif()
+
 option(ANYTONE_BUILD_TESTS "Build the headless tests in tests/" OFF)
 if(ANYTONE_BUILD_TESTS)
+  enable_testing()
   add_subdirectory(tests)
 endif()
 

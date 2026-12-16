@@ -5,6 +5,7 @@
 #include <QTextStream>
 #include <QFileInfo>
 #include <QRegularExpression>
+#include <QSet>
 #include "constants.h"
 #include "memory/anytone_memory.h"
 #include "memory/aes_encryption_code.h"
@@ -22,6 +23,7 @@
 #include "memory/roaming_channel.h"
 #include "memory/roaming_zone.h"
 #include "memory/prefabricated_sms.h"
+#include "memory/receive_group_call_list.h"
 
 QMap<CsvList::ListType, QString> CsvList::loadFile(QString filepath){
     QFile file(filepath);
@@ -54,18 +56,25 @@ QMap<CsvList::ListType, QString> CsvList::loadFile(QString filepath){
 bool CsvList::load(QMap<ListType, QString> mlist){
     if(mlist.size() > 0) list = mlist;
 
+    bool ok = true;
     int i = 0;
     for (auto [key, value] : list.asKeyValueRange()) {
         emit update1(i, list.size(), "Importing");
         emit update2(0, 0, "");
         // qDebug() << value << key;
-        if(!loadCsvFile(value, key)) return false;
+        if(!loadCsvFile(value, key)){ ok = false; break; }
+        if(!errors.isEmpty()){
+            for(const QString &e : errors) qCritical().noquote() << value + ":" << e;
+            ok = false;
+            break;
+        }
         i++;
     }
 
+    // Also after a failure: the files imported before it stay in memory and must point at each other.
     Anytone::Memory::linkReferences();
 
-    return true;
+    return ok;
 }
 bool CsvList::save(QString filepath){
     return true;
@@ -84,6 +93,7 @@ bool CsvList::loadCsvFile(QString filepath, CsvList::ListType list_type){
 
     data_list.clear();
     headers.clear();
+    errors.clear();
 
     emit update2(0, 0, "Loading CSV File");
 
@@ -215,7 +225,7 @@ void CsvList::parseData(CsvList::ListType list_type){
             parseTalkgroupData();
             break;
         case CsvList::ListType::ReceiveGroupCallList:
-            parseTalkgroupData();
+            parseReceiveGroupCallList();
             break;
         case CsvList::ListType::Tone5Encode:
             parseTalkgroupData();
@@ -463,6 +473,12 @@ void CsvList::parseAutoRepeaterOffsetFrequencies(){
         arf->frequency = qRound(data["Offset Frequency"].toDouble() * 100000);
     }
 }
+// Index of value in names, ignoring case; -1 when absent.
+static int indexOfNoCase(const QStringList &names, const QString &value){
+    for(int i = 0; i < names.size(); i++)
+        if(names.at(i).compare(value, Qt::CaseInsensitive) == 0) return i;
+    return -1;
+}
 void CsvList::parseChannelData(){
     int row = 0;
     for(QHash<QString, QString> ch_data : data_list){
@@ -528,7 +544,7 @@ void CsvList::parseChannelData(){
         ch->temp_receive_group_name = ch_data["Receive Group List"];
 
         if(Constants::OFF_ON.indexOf(ch_data["PTT Prohibit"]) != -1) 
-            ch->reverse = Constants::OFF_ON.indexOf(ch_data["PTT Prohibit"]);
+            ch->ptt_prohibit = Constants::OFF_ON.indexOf(ch_data["PTT Prohibit"]) == 1;
 
         if(Constants::OFF_ON.indexOf(ch_data["Reverse"]) != -1) 
             ch->reverse = Constants::OFF_ON.indexOf(ch_data["Reverse"]);
@@ -550,6 +566,38 @@ void CsvList::parseChannelData(){
 
         if(Constants::OFF_ON.indexOf(ch_data["APRS RX"]) != -1) 
             ch->aprs_rx = Constants::OFF_ON.indexOf(ch_data["APRS RX"]);
+
+        // Optional columns, absent in older CSVs. An empty cell leaves the channel as it is, a value that does not parse is an error.
+        auto cell = [&](const QString &column){ return ch_data.value(column).trimmed(); };
+        auto badValue = [&](const QString &column){
+            errors << QString("channel %1 '%2': invalid %3 '%4'").arg(idx + 1).arg(ch->name, column, cell(column));
+        };
+        if(const QString v = cell("APRS Report Type"); !v.isEmpty()){
+            const int type = indexOfNoCase(Constants::APRS_REPORT_TYPE, v);
+            if(type < 0) badValue("APRS Report Type"); else ch->aprs_report_type = type;
+        }
+        if(const QString v = cell("Digital APRS Report Channel"); !v.isEmpty()){
+            bool ok = false;
+            const int n = v.toInt(&ok);
+            if(!ok || n < 1 || n > 8) badValue("Digital APRS Report Channel"); else ch->digital_aprs_report_channel = n - 1;
+        }
+        if(const QString v = cell("Exclude Roaming"); !v.isEmpty()){
+            const int on = indexOfNoCase(Constants::OFF_ON, v);
+            if(on < 0) badValue("Exclude Roaming"); else ch->exclude_channel_roaming = on;
+        }
+        if(const QString v = cell("SMS Confirmation"); !v.isEmpty()){
+            const int on = indexOfNoCase(Constants::OFF_ON, v);
+            if(on < 0) badValue("SMS Confirmation"); else ch->sms_confirmation = on;
+        }
+        if(const QString m = cell("DMR Mode"); !m.isEmpty()){
+            static const QStringList modes = {"DMO Simplex", "Repeater", "DCDM/Double Slot", "DCDM TS Split"};
+            const int mode = indexOfNoCase(modes, m);
+            if(mode >= 0) ch->dmr_mode = mode;
+            else if(m.compare("Simplex", Qt::CaseInsensitive) == 0) ch->dmr_mode = 0;
+            else badValue("DMR Mode");
+        }
+        if(ch_data.contains("Contact") && !ch_data["Contact"].trimmed().isEmpty())
+            ch->temp_contact_name = ch_data["Contact"].trimmed();
     }
 }
 void CsvList::parseRepeaterListData(){
@@ -704,11 +752,19 @@ void CsvList::parseDigitalContactData(){
     qDebug() << data_list.size();
     int i = 0;
     int data_size = data_list.size();
+    // Rows whose No. is not a slot of the contact database are counted and reported once: a wrong
+    // column in a database of 100000 rows must not produce 100000 messages.
+    int outside = 0;
+    int first_outside_row = 0;
+    QString first_outside_no;
     for(QHash<QString, QString> data : data_list){
         if(data_size > 100 && i % int(data_size/100) == 0) emit update2(i, data_size, "Importing Digital Contacts");
-        int idx = data["No."].toInt() - 1;
+        int idx = data.contains("No.") ? data["No."].toInt() - 1 : i;
         if(idx < 0 || idx >= Anytone::Memory::digital_contacts.size()){
-            qDebug() << "WARN: Invalid digital contact index in CSV row" << (i + 1);
+            if(outside++ == 0){
+                first_outside_row = i + 1;
+                first_outside_no = data.value("No.");
+            }
             i++;
             continue;
         }
@@ -726,6 +782,10 @@ void CsvList::parseDigitalContactData(){
         if(call_type != -1) dc->call_type = call_type;
         if(call_alert != -1) dc->call_alert = call_alert;
         i++;
+    }
+    if(outside > 0){
+        errors << QString("%1 of %2 contact rows have a No. outside 1..%3 (first: row %4, No. '%5')")
+                      .arg(outside).arg(data_size).arg(Anytone::Memory::digital_contacts.size()).arg(first_outside_row).arg(first_outside_no);
     }
 }
 void CsvList::parseDTMFEncode(){
@@ -788,35 +848,199 @@ void CsvList::parsePrefabricatedSms(){
         sms->text = data["Text"];
     }
 }
+// Name-based lists: the rows fill the slots in file order ("No." is ignored) and are referred to by name. A file is
+// stored only when every row is valid, so a rejected file leaves the list unchanged. Rows count from 1 after the header.
+static void addRowError(QStringList &errors, int row, const QString &text){
+    errors << QString("row %1: ").arg(row) + text;
+}
+static void addTooMany(QStringList &errors, int count, int capacity, const QString &what){
+    if(count > capacity) errors << QString("%1 %2, the codeplug holds at most %3").arg(count).arg(what).arg(capacity);
+}
+// A name is 1..max_bytes bytes of UTF-8 (the width of its field in the radio) and unique in its list.
+static QString nameProblem(const QString &name, int max_bytes, const QSet<QString> &used){
+    if(name.isEmpty() || name.toUtf8().size() > max_bytes) return QString("Name must be 1..%1 bytes").arg(max_bytes);
+    if(used.contains(name)) return QString("name '%1' is used twice").arg(name);
+    return QString();
+}
 void CsvList::parseRadioIdData(){
-    for(QHash<QString, QString> data : data_list){
-        int idx = data["No."].toInt() - 1;
-        if(idx >= Anytone::Memory::radioids.size()) continue;
-        Anytone::RadioId *tg = Anytone::Memory::radioids.at(idx);
+    struct Entry { uint dmr_id; QString name; };
+    QVector<Entry> entries;
+    QSet<QString> names;
+    int row = 0;
+    for(const QHash<QString, QString> &data : data_list){
+        row++;
+        const QString name = data["Name"].trimmed();
+        bool ok = false;
+        const uint dmr_id = data["Radio ID"].trimmed().toUInt(&ok);
+        if(!ok || dmr_id < 1 || dmr_id > 16777215){
+            addRowError(errors, row, QString("Radio ID must be 1..16777215, got '%1'").arg(data["Radio ID"]));
+            continue;
+        }
+        const QString problem = nameProblem(name, 26, names);
+        if(!problem.isEmpty()){ addRowError(errors, row, problem); continue; }
+        names.insert(name);
+        entries.append({dmr_id, name});
+    }
+    addTooMany(errors, entries.size(), Anytone::Memory::radioids.size(), "radio ids");
+    if(!errors.isEmpty()) return;
 
-        tg->dmr_id = data["Radio ID"].toInt();
-        tg->name = data["Name"];
+    for(int slot = 0; slot < Anytone::Memory::radioids.size(); slot++){
+        Anytone::RadioId *rid = Anytone::Memory::radioids.at(slot);
+        rid->dmr_id = slot < entries.size() ? entries.at(slot).dmr_id : 0;
+        rid->name = slot < entries.size() ? entries.at(slot).name : QString();
     }
 }
 void CsvList::parseReceiveGroupCallList(){
-    for(QHash<QString, QString> data : data_list){
-        int idx = data["No."].toInt() - 1;
-        Anytone::ReceiveGroup *rcgl = Anytone::Memory::receive_group_call_lists.at(idx);
+    // Members are talk groups, given by name or by the DMR ID of a group call; the first match wins.
+    const int group_call = Constants::CALL_TYPE.indexOf("Group Call");
+    QHash<QString, Anytone::Talkgroup*> by_name;
+    QHash<uint, Anytone::Talkgroup*> by_group_id;
+    for(Anytone::Talkgroup *tg : Anytone::Memory::talkgroups){
+        if(tg->dmr_id == 0) continue;
+        if(!by_name.contains(tg->name)) by_name.insert(tg->name, tg);
+        if(tg->call_type == group_call && !by_group_id.contains(tg->dmr_id)) by_group_id.insert(tg->dmr_id, tg);
+    }
 
+    struct Entry { QString name; QVector<uint16_t> tg_idxs; };
+    QVector<Entry> groups;
+    QSet<QString> names;
+    int row = 0;
+    for(const QHash<QString, QString> &data : data_list){
+        row++;
+        const QString name = data["Group Name"].isEmpty() ? data["Name"].trimmed() : data["Group Name"].trimmed();
+        const QString problem = nameProblem(name, 32, names);
+        if(!problem.isEmpty()){ addRowError(errors, row, problem); continue; }
+
+        QVector<uint16_t> tg_idxs;
+        bool unknown_member = false;
+        for(const QString &raw : (data.contains("Members") ? data["Members"] : data["Contact"]).split('|', Qt::SkipEmptyParts)){
+            const QString token = raw.trimmed();
+            if(token.isEmpty()) continue;
+            bool numeric = false;
+            const uint id = token.toUInt(&numeric);
+            Anytone::Talkgroup *tg = by_name.value(token, nullptr);
+            if(!tg && numeric) tg = by_group_id.value(id, nullptr);
+            if(!tg){
+                addRowError(errors, row, QString("receive group '%1': no talkgroup named or numbered '%2'").arg(name, token));
+                unknown_member = true;
+            }else if(!tg_idxs.contains(tg->id)){
+                tg_idxs.append(tg->id);
+            }
+        }
+        if(unknown_member) continue;
+        if(tg_idxs.isEmpty()){ addRowError(errors, row, QString("receive group '%1' has no members").arg(name)); continue; }
+        if(tg_idxs.size() > 64){ addRowError(errors, row, QString("receive group '%1' has more than 64 members").arg(name)); continue; }
+        names.insert(name);
+        groups.append({name, tg_idxs});
+    }
+    addTooMany(errors, groups.size(), Anytone::Memory::receive_group_call_lists.size(), "receive groups");
+    if(!errors.isEmpty()) return;
+
+    for(int slot = 0; slot < Anytone::Memory::receive_group_call_lists.size(); slot++){
+        Anytone::ReceiveGroup *rg = Anytone::Memory::receive_group_call_lists.at(slot);
+        rg->name = slot < groups.size() ? groups.at(slot).name : QString();
+        rg->tg_idxs = slot < groups.size() ? groups.at(slot).tg_idxs : QVector<uint16_t>();
+        rg->talkgroups.clear();   // linkReferences rebuilds from tg_idxs
     }
 }
 void CsvList::parseRoamingChannel(){
-    for(QHash<QString, QString> data : data_list){
-        int idx = data["No."].toInt() - 1;
-        Anytone::RoamingChannel *ch = Anytone::Memory::roaming_channels.at(idx);
+    struct Entry { QString name; uint32_t rx_frequency; uint32_t tx_frequency; uint8_t color_code; uint8_t slot; };
+    // 10 Hz units; the radio stores them as 8 decimal digits
+    auto frequencyUnits = [](const QString &mhz_text, uint32_t &units){
+        bool ok = false;
+        const double mhz = mhz_text.toDouble(&ok);
+        if(!ok || !(mhz > 0 && mhz < 1000)) return false;
+        const int rounded = qRound(mhz * 100000);
+        if(rounded < 1 || rounded > 99999999) return false;
+        units = rounded;
+        return true;
+    };
 
+    QVector<Entry> entries;
+    QSet<QString> names;
+    int row = 0;
+    for(const QHash<QString, QString> &data : data_list){
+        row++;
+        const QString name = data["Name"].trimmed();
+        const QString problem = nameProblem(name, 16, names);
+        if(!problem.isEmpty()){ addRowError(errors, row, problem); continue; }
+
+        Entry entry{name, 0, 0, 0, 0};
+        if(!frequencyUnits(data["Receive Frequency"], entry.rx_frequency) || !frequencyUnits(data["Transmit Frequency"], entry.tx_frequency)){
+            addRowError(errors, row, QString("roaming channel '%1': Receive and Transmit Frequency must be in MHz, above 0 and below 1000").arg(name));
+            continue;
+        }
+        bool cc_ok = false;
+        const int color_code = data["Color Code"].trimmed().toInt(&cc_ok);
+        if(!cc_ok || color_code < 0 || color_code > 14){
+            addRowError(errors, row, QString("roaming channel '%1': Color Code must be 0..14").arg(name));
+            continue;
+        }
+        const QString slot_text = data["Slot"].trimmed();
+        if(slot_text != "1" && slot_text != "2"){
+            addRowError(errors, row, QString("roaming channel '%1': Slot must be 1 or 2").arg(name));
+            continue;
+        }
+        entry.color_code = color_code;
+        entry.slot = slot_text.toInt() - 1;
+        names.insert(name);
+        entries.append(entry);
+    }
+    addTooMany(errors, entries.size(), Anytone::Memory::roaming_channels.size(), "roaming channels");
+    if(!errors.isEmpty()) return;
+
+    for(int slot = 0; slot < Anytone::Memory::roaming_channels.size(); slot++){
+        Anytone::RoamingChannel *rc = Anytone::Memory::roaming_channels.at(slot);
+        const Entry entry = slot < entries.size() ? entries.at(slot) : Entry{QString(), 0, 0, 0, 0};
+        rc->name = entry.name;
+        rc->rx_frequency = entry.rx_frequency;
+        rc->tx_frequency = entry.tx_frequency;
+        rc->color_code = entry.color_code;
+        rc->slot = entry.slot;
     }
 }
 void CsvList::parseRoamingZone(){
-    for(QHash<QString, QString> data : data_list){
-        int idx = data["No."].toInt() - 1;
-        Anytone::RoamingZone *zone = Anytone::Memory::roaming_zones.at(idx);
+    // Members are roaming channels, given by name; the first match wins.
+    QHash<QString, int> by_name;
+    for(Anytone::RoamingChannel *rc : Anytone::Memory::roaming_channels)
+        if(rc->rx_frequency > 0 && !by_name.contains(rc->name)) by_name.insert(rc->name, rc->id);
 
+    struct Entry { QString name; QVector<int> channel_idxs; };
+    QVector<Entry> zones;
+    QSet<QString> names;
+    int row = 0;
+    for(const QHash<QString, QString> &data : data_list){
+        row++;
+        const QString name = (data.contains("Zone Name") ? data["Zone Name"] : data["Name"]).trimmed();
+        const QString problem = nameProblem(name, 16, names);
+        if(!problem.isEmpty()){ addRowError(errors, row, problem); continue; }
+
+        QVector<int> channel_idxs;
+        bool unknown_member = false;
+        for(const QString &raw : (data.contains("Members") ? data["Members"] : data["Roaming Channel Member"]).split('|', Qt::SkipEmptyParts)){
+            const QString member = raw.trimmed();
+            if(member.isEmpty()) continue;
+            if(!by_name.contains(member)){
+                addRowError(errors, row, QString("roaming zone '%1': no roaming channel named '%2'").arg(name, member));
+                unknown_member = true;
+            }else{
+                channel_idxs.append(by_name.value(member));
+            }
+        }
+        if(unknown_member) continue;
+        if(channel_idxs.isEmpty()){ addRowError(errors, row, QString("roaming zone '%1' has no members").arg(name)); continue; }
+        if(channel_idxs.size() > 64){ addRowError(errors, row, QString("roaming zone '%1' has more than 64 members").arg(name)); continue; }
+        names.insert(name);
+        zones.append({name, channel_idxs});
+    }
+    addTooMany(errors, zones.size(), Anytone::Memory::roaming_zones.size(), "roaming zones");
+    if(!errors.isEmpty()) return;
+
+    for(int slot = 0; slot < Anytone::Memory::roaming_zones.size(); slot++){
+        Anytone::RoamingZone *rz = Anytone::Memory::roaming_zones.at(slot);
+        rz->name = slot < zones.size() ? zones.at(slot).name : QString();
+        rz->channel_idxs = slot < zones.size() ? zones.at(slot).channel_idxs : QVector<int>();
+        rz->channels.clear();   // linkReferences rebuilds from channel_idxs
     }
 }
 void CsvList::parseScanListData(){
@@ -868,6 +1092,8 @@ void CsvList::parseZoneData(){
         Anytone::Zone *zone = Anytone::Memory::zones.at(idx);
         zone->name = data["Zone Name"];
         zone->hide = data["Zone Hide"].toInt();
+        zone->a_channel_idx = 0;
+        zone->b_channel_idx = 0;
 
         QStringList member_names = data["Zone Channel Member"].split("|");
         QStringList member_rx_freq = data["Zone Channel Member RX Frequency"].split("|");
