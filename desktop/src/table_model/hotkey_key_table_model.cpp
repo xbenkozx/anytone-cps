@@ -45,7 +45,7 @@ QWidget* HotKeyHotKeyDelegate::createEditor(QWidget* parent,
             return btn;
         }
     }else if(column == HotkeyKeyTableModel::ColDigiCallType){
-        edit->addItems(QStringList{"Analog", "Digital"});
+        edit->addItems(Anytone::HotkeyKey::digi_call_type_names);
     }else if(column == HotkeyKeyTableModel::ColContent){
         edit->addItem("Off", QVariant((uint8_t)0xff));
         for(int i = 0; i < Anytone::Memory::prefabricated_sms_list.size(); i++){
@@ -171,7 +171,7 @@ QVariant HotkeyKeyTableModel::data(const QModelIndex& idx, int role) const {
 
         case ColDigiCallType:
             if(key->digi_call_type == 0xff) return "Off";
-            return QStringList{"Group Call", "", "", "Hot Text", "Call Type", "State Information"}.at(key->digi_call_type);
+            return Constants::safeAt(Anytone::HotkeyKey::digi_call_type_names, key->digi_call_type);
 
         case ColContent:
             if(key->content == 0xff) return "Off";

@@ -34,7 +34,7 @@ void Anytone::Channel::clear(){
     tx_color_code_idx = 0;
     work_alone = false;
     slot_suit = false;
-    dmr_mode_dcdm = 0;
+    dmr_mode = 0;
     time_slot = 0;
     receive_group_call_list_idx = 0;
     sms_confirmation = false;
@@ -42,7 +42,7 @@ void Anytone::Channel::clear(){
     auto_scan = false;
     data_ack_disable = false;
     exclude_channel_roaming = false;
-    dmr_mode = 0;
+    through_mode = false;
     ranging = false;
     extend_encryption = 0;
     send_talker_alias = false;
@@ -150,7 +150,7 @@ void Anytone::Channel::copy(Channel *ch){
         tx_color_code_idx = ch->tx_color_code_idx;
         work_alone = ch->work_alone;
         slot_suit = ch->slot_suit;
-        dmr_mode_dcdm = ch->dmr_mode_dcdm;
+        dmr_mode = ch->dmr_mode;
         time_slot = ch->time_slot;
         receive_group_call_list_idx = ch->receive_group_call_list_idx;
         sms_confirmation = ch->sms_confirmation;
@@ -158,7 +158,7 @@ void Anytone::Channel::copy(Channel *ch){
         auto_scan = ch->auto_scan;
         data_ack_disable = ch->data_ack_disable;
         exclude_channel_roaming = ch->exclude_channel_roaming;
-        dmr_mode = ch->dmr_mode;
+        through_mode = ch->through_mode;
         ranging = ch->ranging;
         extend_encryption = ch->extend_encryption;
         send_talker_alias = ch->send_talker_alias;
@@ -243,16 +243,16 @@ void Anytone::Channel::decode_D878UVII(QByteArray data){
     work_alone = Bit::test(static_cast<unsigned char>(data.at(0x21)), 7);
     aprs_rx = Bit::test(static_cast<unsigned char>(data.at(0x21)), 5);
     slot_suit = Bit::test(static_cast<unsigned char>(data.at(0x21)), 4);
-    dmr_mode_dcdm = (static_cast<uint8_t>(data.at(0x21)) >> 2) & 0x3;
-    time_slot = Bit::test(static_cast<unsigned char>(data.at(0x21)), 1);
-    sms_confirmation = Bit::test(static_cast<unsigned char>(data.at(0x21)), 0);
+    dmr_mode = (static_cast<uint8_t>(data.at(0x21)) >> 2) & 0x3;
+    time_slot = Bit::test(static_cast<unsigned char>(data.at(0x21)), 0);
+    sms_confirmation = Bit::test(static_cast<unsigned char>(data.at(0x21)), 1);
     aes_encryption_idx = static_cast<uint8_t>(data.at(0x22));
     name = QString(data.mid(0x23, 0x10));
     
     auto_scan = Bit::test(static_cast<unsigned char>(data.at(0x34)), 4);
     data_ack_disable = Bit::test(static_cast<unsigned char>(data.at(0x34)), 3);
     exclude_channel_roaming = Bit::test(static_cast<unsigned char>(data.at(0x34)), 2);
-    dmr_mode = Bit::test(static_cast<unsigned char>(data.at(0x34)), 1);
+    through_mode = Bit::test(static_cast<unsigned char>(data.at(0x34)), 1);
     ranging = Bit::test(static_cast<unsigned char>(data.at(0x34)), 0);
     aprs_report_type = static_cast<uint8_t>(data.at(0x35)); 
     analog_aprs_ptt_mode = static_cast<uint8_t>(data.at(0x36));
@@ -318,16 +318,16 @@ void Anytone::Channel::decode_D890UV(QByteArray data){
     work_alone = Bit::test(static_cast<unsigned char>(data.at(0x21)), 7);
     aprs_rx = Bit::test(static_cast<unsigned char>(data.at(0x21)), 5);
     slot_suit = Bit::test(static_cast<unsigned char>(data.at(0x21)), 4);
-    dmr_mode_dcdm = (static_cast<uint8_t>(data.at(0x21)) >> 2) & 0x3;
-    time_slot = Bit::test(static_cast<unsigned char>(data.at(0x21)), 1);
-    sms_confirmation = Bit::test(static_cast<unsigned char>(data.at(0x21)), 0);
+    dmr_mode = (static_cast<uint8_t>(data.at(0x21)) >> 2) & 0x3;
+    time_slot = Bit::test(static_cast<unsigned char>(data.at(0x21)), 0);
+    sms_confirmation = Bit::test(static_cast<unsigned char>(data.at(0x21)), 1);
     aes_encryption_idx = static_cast<uint8_t>(data.at(0x22));
     
     dmr_crc_ignore = Bit::test(static_cast<unsigned char>(data.at(0x34)), 7);
     auto_scan = Bit::test(static_cast<unsigned char>(data.at(0x34)), 4);
     data_ack_disable = Bit::test(static_cast<unsigned char>(data.at(0x34)), 3);
     exclude_channel_roaming = Bit::test(static_cast<unsigned char>(data.at(0x34)), 2);
-    dmr_mode = Bit::test(static_cast<unsigned char>(data.at(0x34)), 1);
+    through_mode = Bit::test(static_cast<unsigned char>(data.at(0x34)), 1);
     ranging = Bit::test(static_cast<unsigned char>(data.at(0x34)), 0);
     aprs_report_type = static_cast<uint8_t>(data.at(0x35)); 
     analog_aprs_ptt_mode = static_cast<uint8_t>(data.at(0x36));
@@ -430,9 +430,9 @@ QByteArray Anytone::Channel::encode_D878UVII(){
     if(work_alone) Bit::set(&bytes[33], 7);
     if(aprs_rx) Bit::set(&bytes[33], 5);
     if(slot_suit) Bit::set(&bytes[33], 4);
-    data[33] += (dmr_mode_dcdm << 2);
-    if(time_slot) Bit::set(&bytes[33], 1);
-    if(sms_confirmation) Bit::set(&bytes[33], 0);
+    data[33] += (dmr_mode << 2);
+    if(time_slot) Bit::set(&bytes[33], 0);
+    if(sms_confirmation) Bit::set(&bytes[33], 1);
 
     data[34] = aes_encryption_idx;
     data.replace(35, 16, 
@@ -441,7 +441,7 @@ QByteArray Anytone::Channel::encode_D878UVII(){
     if(auto_scan) Bit::set(&bytes[52], 4);
     if(data_ack_disable) Bit::set(&bytes[52], 3);
     if(exclude_channel_roaming) Bit::set(&bytes[52], 2);
-    if(dmr_mode) Bit::set(&bytes[52], 1);
+    if(through_mode) Bit::set(&bytes[52], 1);
     if(ranging) Bit::set(&bytes[52], 0);
     data[53] = aprs_report_type;
     data[54] = analog_aprs_ptt_mode;
@@ -508,16 +508,16 @@ QByteArray Anytone::Channel::encode_D890UV(){
     if(work_alone) Bit::set(&bytes[0x21], 7);
     if(aprs_rx) Bit::set(&bytes[0x21], 5);
     if(slot_suit) Bit::set(&bytes[0x21], 4);
-    if(time_slot) Bit::set(&bytes[0x21], 1);
-    if(sms_confirmation) Bit::set(&bytes[0x21], 0);
-    data[0x21] += (dmr_mode_dcdm << 2);
+    if(time_slot) Bit::set(&bytes[0x21], 0);
+    if(sms_confirmation) Bit::set(&bytes[0x21], 1);
+    data[0x21] += (dmr_mode << 2);
 
     data[0x22] = aes_encryption_idx;
     if(dmr_crc_ignore) Bit::set(&bytes[0x34], 7);
     if(auto_scan) Bit::set(&bytes[0x34], 4);
     if(data_ack_disable) Bit::set(&bytes[0x34], 3);
     if(exclude_channel_roaming) Bit::set(&bytes[0x34], 2);
-    if(dmr_mode) Bit::set(&bytes[0x34], 1);
+    if(through_mode) Bit::set(&bytes[0x34], 1);
     if(ranging) Bit::set(&bytes[0x34], 0);
 
     data[0x35] = aprs_report_type;
@@ -590,7 +590,7 @@ void Anytone::Channel::save(QXmlStreamWriter &xml){
     xml.writeAttribute("tx_color_code_idx",  QString::number(tx_color_code_idx));
     xml.writeAttribute("work_alone",  work_alone?"1":"0");
     xml.writeAttribute("slot_suit",  slot_suit?"1":"0");
-    xml.writeAttribute("dmr_mode_dcdm",  QString::number(dmr_mode_dcdm));
+    xml.writeAttribute("dmr_mode",  QString::number(dmr_mode));
     xml.writeAttribute("time_slot",  QString::number(time_slot));
     xml.writeAttribute("receive_group_call_list_idx",  QString::number(receive_group_call_list_idx));
     xml.writeAttribute("sms_confirmation", sms_confirmation?"1":"0");
@@ -598,7 +598,7 @@ void Anytone::Channel::save(QXmlStreamWriter &xml){
     xml.writeAttribute("auto_scan", auto_scan?"1":"0");
     xml.writeAttribute("data_ack_disable", data_ack_disable?"1":"0");
     xml.writeAttribute("exclude_channel_roaming", exclude_channel_roaming?"1":"0");
-    xml.writeAttribute("dmr_mode",  QString::number(dmr_mode));
+    xml.writeAttribute("through_mode", through_mode?"1":"0");
     xml.writeAttribute("ranging", ranging?"1":"0");
     xml.writeAttribute("extend_encryption",  QString::number(extend_encryption));
     xml.writeAttribute("send_talker_alias", send_talker_alias?"1":"0");
@@ -626,6 +626,13 @@ void Anytone::Channel::save(QXmlStreamWriter &xml){
 void Anytone::Channel::load(QXmlStreamReader &xml){
     if (xml.name() == "Channel"){
         QXmlStreamAttributes attributes = xml.attributes();
+        // A file with dmr_mode_dcdm uses the legacy names: dmr_mode_dcdm is 0x21 bits 2-3, dmr_mode is 0x34 bit 1,
+        // time_slot is 0x21 bit 1 and sms_confirmation is 0x21 bit 0. Mapping them keeps the bytes they encode.
+        const bool legacy = attributes.hasAttribute("dmr_mode_dcdm");
+        const QLatin1String dmr_mode_attr(legacy ? "dmr_mode_dcdm" : "dmr_mode");
+        const QLatin1String through_mode_attr(legacy ? "dmr_mode" : "through_mode");
+        const QLatin1String time_slot_attr(legacy ? "sms_confirmation" : "time_slot");
+        const QLatin1String sms_confirmation_attr(legacy ? "time_slot" : "sms_confirmation");
         if(attributes.hasAttribute("rx_frequency"))
             rx_frequency = attributes.value("rx_frequency").toInt();
         if(attributes.hasAttribute("offset"))
@@ -690,14 +697,14 @@ void Anytone::Channel::load(QXmlStreamReader &xml){
             work_alone = attributes.value("work_alone").toInt();
         if(attributes.hasAttribute("slot_suit"))
             slot_suit = attributes.value("slot_suit").toInt();
-        if(attributes.hasAttribute("dmr_mode_dcdm"))
-            dmr_mode_dcdm = attributes.value("dmr_mode_dcdm").toInt();
-        if(attributes.hasAttribute("time_slot"))
-            time_slot = attributes.value("time_slot").toInt();
+        if(attributes.hasAttribute(dmr_mode_attr))
+            dmr_mode = attributes.value(dmr_mode_attr).toInt();
+        if(attributes.hasAttribute(time_slot_attr))
+            time_slot = attributes.value(time_slot_attr).toInt();
         if(attributes.hasAttribute("receive_group_call_list_idx"))
             receive_group_call_list_idx = attributes.value("receive_group_call_list_idx").toInt();
-        if(attributes.hasAttribute("sms_confirmation"))
-            sms_confirmation = attributes.value("sms_confirmation").toInt();
+        if(attributes.hasAttribute(sms_confirmation_attr))
+            sms_confirmation = attributes.value(sms_confirmation_attr).toInt();
         if(attributes.hasAttribute("aes_encryption_idx"))
             aes_encryption_idx = attributes.value("aes_encryption_idx").toInt();
         if(attributes.hasAttribute("auto_scan"))
@@ -706,8 +713,8 @@ void Anytone::Channel::load(QXmlStreamReader &xml){
             data_ack_disable = attributes.value("data_ack_disable").toInt();
         if(attributes.hasAttribute("exclude_channel_roaming"))
             exclude_channel_roaming = attributes.value("exclude_channel_roaming").toInt();
-        if(attributes.hasAttribute("dmr_mode"))
-            dmr_mode = attributes.value("dmr_mode").toInt();
+        if(attributes.hasAttribute(through_mode_attr))
+            through_mode = attributes.value(through_mode_attr).toInt();
         if(attributes.hasAttribute("ranging"))
             ranging = attributes.value("ranging").toInt();
         if(attributes.hasAttribute("extend_encryption"))

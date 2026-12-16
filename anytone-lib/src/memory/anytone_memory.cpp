@@ -429,8 +429,8 @@ void Memory::loadData(QXmlStreamReader &xml){
                 // do not advance again or that element (e.g. MasterID) is skipped.
             }else if(xml.name() == u"OptionalSettings") {
                 Memory::instance().update1(load_count++, load_max, "Loading Data");
+                // load() stops on the first element of the next section; do not advance again or that section is skipped.
                 optional_settings->load(xml);
-                token = xml.readNext();
             }else if(xml.name() == u"PrefabricatedSmsList") {
                 Memory::instance().update1(load_count++, load_max, "Loading Data");
                 loadPrefabricatedSms(xml);
@@ -878,9 +878,9 @@ void Memory::linkRoamingZoneRef(){
 }
 void Memory::linkHotKeyRef(){
     for(HotkeyKey *key : hotkey->key_list){
-        if(key->call_type == 2 && key->call_obj < uint32_t(talkgroups.size())){
-            key->talkgroup = talkgroups.at(key->call_obj);
-        }
+        // call_obj is a contact index only for a call (mode 0) of type digital (call_type 1)
+        const bool contact_call = key->mode == 0 && key->call_type == 1;
+        key->talkgroup = (contact_call && key->call_obj < uint32_t(talkgroups.size())) ? talkgroups.at(key->call_obj) : nullptr;
     }
 }
 void Memory::linkReceiveGroupRef(){

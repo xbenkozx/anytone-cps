@@ -1,0 +1,3 @@
+field zone GMRS = 2 members, A GMRS 1@462.56250/462.56250, B GMRS 2@462.58750/462.58750
+field zone LOCAL = 2 members, A W2ABC North@444.12500/449.12500, B K2ABC TS1@444.50000/449.50000
+field channel K2ABC TS1@444.50000/449.50000 = type 1 talkaround 0 contact TAC310(3100,Group Call) radioid Alice scanlist LOCAL rxgroup Local aprs Off aprs-ch 1 roaming-excluded 0 dmr-mode 0
