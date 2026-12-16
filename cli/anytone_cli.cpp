@@ -13,6 +13,7 @@
 #define OUT QTextStream(stdout)
 #include "device.h"
 #include "csv.h"
+#include "firmware_command.h"
 #include "memory/optional_settings.h"
 #include "build_inputs.h"
 #include "codeplug_snapshot.h"
@@ -91,7 +92,8 @@ static void usage(FILE *to){
         "  new    <out.atd>                                 factory-default codeplug\n"
         "  build  <in.atd> <out.atd> [--clear-channels] [--channels f.csv] [--settings f.json] ...\n"
         "  dryrun <in.atd> [--fields] [--dump image.bin]    encode, decode, compare; exit 1 on any difference\n"
-        "  write  <port> <in.atd> --yes                     dryrun check, then program the radio\n";
+        "  write  <port> <in.atd> --yes                     dryrun check, then program the radio\n"
+        << kFirmwareUsage;
 }
 // Every argument behind the positional ones must be a known flag with its value. A typo must not silently drop an input.
 static bool checkFlags(const QStringList &rest, const QStringList &withValue, const QStringList &switches){
@@ -199,6 +201,9 @@ int main(int argc, char **argv){
     if(a.isEmpty()){ usage(stderr); return kRefused; }
     const QString cmd = a[0];
     if(cmd == "help" || cmd == "--help" || cmd == "-h"){ usage(stdout); return 0; }
+
+    if(cmd == "ports" && a.size() == 1) return portsCommand();
+    if(cmd == "firmware") return firmwareCommand(a);
 
     if(cmd == "read" && a.size() == 3){
         if(!canWrite(a[2])) return kFailed;

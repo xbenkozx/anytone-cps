@@ -11,6 +11,26 @@ these numbers: `0.0.1` is the last released version and `0.11.0` is the next one
 version is stored in the file `VERSION`; the build checks that the first heading below matches it,
 and the About window shows the version and this changelog.
 
+## [0.14.0] - 2026-12-15
+
+### Added
+- **Firmware update from the command line, `anytone-cli firmware`**, with the exchange in `anytone-lib/firmware_update.*`.
+  The update the vendor's CPS performs under Tool > Firmware and Icon Update (the radio in update mode, switched on
+  while holding PTT and PF3; the image sent over the USB serial port in blocks of 32 bytes) now also runs from the
+  command line on macOS (built and run there) and, with the same Qt serial code, on Linux and Windows (not tried).
+  `firmware check` reads a package (`.spi`, `.CDI`, `.CDD`) and checks it without opening a port, `firmware probe`
+  asks a radio in update mode who it is and writes nothing, `firmware flash --yes` writes the image; `anytone-cli ports`
+  lists the serial ports with their USB ids. Before a byte is written the three files must agree, the image must lie in
+  the application region above the bootloader and start with a plausible vector table, and the radio must identify
+  itself as the package's model and hardware version. Every block is acknowledged by the radio and sent again up to
+  three times. Verified by the ctest `firmware-update-test` (217 checks: package and image refusals, frames worked out
+  by hand, the whole exchange against a simulated bootloader with lost, late and refused acknowledgements, a wrong
+  model, a cancelled transfer, and the serial port code driven through a pseudo-terminal) and `firmware_cli` (26 checks:
+  the commands against a simulated radio, exit codes and refusals); both fail when the engine is broken in any of 15
+  deliberate ways. Run against an AT-D878UVII (firmware 4.00) on macOS: `firmware probe` in update mode answered
+  `D878UV2` and `V100`, `firmware flash` had all 29106 blocks and the end of the transfer acknowledged in about 50 s,
+  and the codeplug read back unchanged after the radio was switched off and on.
+
 ## [0.13.0] - 2026-12-15
 
 ### Added

@@ -28,8 +28,8 @@ codeplug for trying things without a radio. `peek <port> out.bin <hexaddr:hexlen
 
 ## Safety
 
-- Only `write` sends data to a radio, and only with `--yes`. `read` and `peek` only read, `new`, `build` and
-  `dryrun` never open a serial port.
+- Only `write` and `firmware flash` send data to a radio, and only with `--yes`. `read`, `peek` and `firmware probe` only
+  read, `new`, `build`, `dryrun`, `ports` and `firmware check` never open a serial port.
 - `write` first runs the `dryrun` comparison on the file. A value that would be cut off or changed by the encoder
   (a text longer than its field, for example) stops it before the port is opened. It also refuses a codeplug without
   channels.
@@ -47,6 +47,56 @@ Exit codes: 0 success, 1 failure (bad input file, failed comparison, radio error
 roaming channels and zones, FM broadcast list, hot keys, prefab SMS, settings, APRS and GPS roaming, keys, tone
 settings, analog address book, AM air band and zones, whitelists. It does not send the digital contact database
 (`--contacts` and `--friends` change the `.atd` only; the desktop application or `contacts-tool` send it).
+
+## Firmware update
+
+`firmware` writes a vendor firmware package to the radio. It performs the exchange of the vendor's CPS (Tool > Firmware
+and Icon Update) over the radio's USB serial port, so it works wherever the rest of the tool does.
+
+```
+anytone-cli ports                                    the serial ports, with their USB vendor:product id
+anytone-cli firmware check <pkg.spi>                 read the package and check it; opens no port
+anytone-cli firmware probe <port>                    radio in update mode: ask who it is; writes nothing
+anytone-cli firmware flash <port> <pkg.spi> --yes    check the package and the radio, then write the firmware
+```
+
+`probe` and `flash` take `--baud <n>` (default 921600, the rate of the codeplug transfer). The radio's USB port does
+not use the rate; the option is there for hosts that reject one.
+
+A package is the three files the vendor ships together, `<name>.spi`, `<name>.CDI` and `<name>.CDD`; name the `.spi`.
+
+1. `anytone-cli read <port> backup.atd`. The update deletes the codeplug and the digital contacts.
+2. Turn GPS and APRS off in the radio menu and use a full battery (the vendor's instruction).
+3. Switch the radio off, then on while holding PTT and PF3. The red LED blinks: this is update mode, the bootloader
+   is running, not the application.
+4. `anytone-cli ports`. The radio may appear under another name in update mode than in normal operation.
+5. `anytone-cli firmware probe <port>` prints the radio's identification. `flash` needs the same model and
+   hardware version as the package.
+6. `anytone-cli firmware flash <port> <pkg.spi> --yes`. It prints its progress in steps of 5 %.
+7. Switch the radio off, then on while holding PTT and PF1. Confirm the initialization with the green menu key, set
+   time zone, date and time.
+8. `anytone-cli write <port> backup.atd --yes`, and the contacts.
+
+What `flash` checks, in this order, before it writes a byte:
+
+- The three files agree on model, hardware version and size, and the `.spi` file's two copies of model and hardware
+  version agree.
+- The image starts on a 32-byte boundary at or above `0x08004000` and ends inside the 1 MiB flash; the bootloader
+  below is never addressed.
+- The image starts with a plausible vector table: stack pointer in RAM, reset vector a Thumb address inside the image.
+- The radio answers `UPDATE` and identifies itself as the model and hardware version of the package.
+
+The image goes out in blocks of 32 bytes, each with its address and a 16-bit sum, and the radio acknowledges each one.
+A block that is not acknowledged is sent again, three tries in all, and then the update stops and names the block. The
+bootloader is not touched, so a radio left with a partial image is still in update mode: run `flash` again. Exit codes
+are those above: 1 when the radio or the transfer failed, 2 when the command line or the package was refused.
+
+The exchange follows the description in
+[reald/anytone-flash-tools](https://github.com/reald/anytone-flash-tools) (GPL-2.0, tested there on D878UV firmware
+1.20p and 1.21); this code is written from that description. `tests/firmware_update_test.cpp` checks the host side
+against a simulated bootloader, with lost, late and refused acknowledgements, a wrong model and a cancelled transfer,
+and drives the real serial code through a pseudo-terminal. `build/tests/firmware-update-test package <pkg.spi>` runs a
+vendor package through the exchange into a simulated flash and compares it with the image.
 
 ## build flags
 

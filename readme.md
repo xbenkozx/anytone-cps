@@ -258,11 +258,17 @@ build.
     anytone-cli dryrun new.atd                      # encode, decode and compare, exit 1 on any difference
     anytone-cli write  <port> new.atd --yes         # runs the dryrun check, then programs the radio
 
-Only `write` sends data to a radio, and only with `--yes`. It first runs the same check as `dryrun` and refuses a
-codeplug that does not survive it. An unknown, repeated or value-less flag is an error, and every failure exits non-zero.
-`--help` lists the commands. All flags, the CSV and JSON formats and the exit codes are described in
-[cli/README.md](cli/README.md). To run the automated test (no radio needed), configure with `-DANYTONE_BUILD_TESTS=ON`
-as well and run `ctest --test-dir build -R cli_roundtrip --output-on-failure`.
+    anytone-cli ports                                   # serial ports with their USB ids
+    anytone-cli firmware check <pkg.spi>                # read a vendor firmware package and check it, opens no port
+    anytone-cli firmware flash <port> <pkg.spi> --yes   # radio in update mode: check the radio, then write the firmware
+
+Only `write` and `firmware flash` send data to a radio, and only with `--yes`. `write` first runs the same check as
+`dryrun` and refuses a codeplug that does not survive it. An unknown, repeated or value-less flag is an error, and every
+failure exits non-zero. `--help` lists the commands. All flags, the CSV and JSON formats, the exit codes and the steps of
+a firmware update (run on macOS; Linux and Windows use the same serial code and were not tried) are described in
+[cli/README.md](cli/README.md).
+To run the automated tests (no radio needed), configure with `-DANYTONE_BUILD_TESTS=ON` as well and run
+`ctest --test-dir build -R "cli_roundtrip|firmware" --output-on-failure`.
 
 ---
 

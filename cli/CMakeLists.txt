@@ -3,7 +3,7 @@ find_package(Qt6 REQUIRED COMPONENTS Core SerialPort)
 qt_add_executable(anytone-cli anytone_cli.cpp
     ${CMAKE_SOURCE_DIR}/desktop/src/device.cpp
     ${CMAKE_SOURCE_DIR}/desktop/src/csv.cpp
-    build_inputs.cpp settings_patch.cpp codeplug_snapshot.cpp
+    build_inputs.cpp settings_patch.cpp codeplug_snapshot.cpp firmware_command.cpp
     ${CMAKE_SOURCE_DIR}/desktop/include/device.h
     ${CMAKE_SOURCE_DIR}/desktop/include/csv.h
 )
