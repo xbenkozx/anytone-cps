@@ -11,6 +11,51 @@ these numbers: `0.0.1` is the last released version and `0.11.0` is the next one
 version is stored in the file `VERSION`; the build checks that the first heading below matches it,
 and the About window shows the version and this changelog.
 
+## [0.11.1] - 2026-12-15
+
+### Fixed
+- **Channel time slot and SMS confirmation were swapped** (D878UVII and D890UV). Byte `0x21` of the
+  channel record holds the time slot in bit 0 and the SMS confirmation in bit 1; the code had them the
+  other way round, so Slot 2 was written as slot 1 with SMS confirmation switched on, and the reverse.
+  The bits agree with qdmr (`AnytoneCodeplug::ChannelElement`). The D890UV was changed the same way;
+  qdmr has no D890UV and the change is not verified on a radio.
+- **DMR Mode of the channel dialog edited the wrong field.** The list (DMO Simplex, Repeater, DCDM/Double
+  Slot, DCDM TS Split) was bound to the "through mode" flag, bit 1 of byte `0x34`. The fields are now
+  named after what they hold: `dmr_mode` is `0x21` bits 2-3 and `through_mode` is `0x34` bit 1, and the
+  `.atd` attributes follow. Files saved by 0.11.0 and earlier (recognised by their `dmr_mode_dcdm`
+  attribute) load with the same meaning, and since they store time slot and SMS confirmation the other way
+  round they are converted while loading: writing such a file to the radio sends the same bytes as
+  before. A channel that was set to Slot 2 in the earlier version, and so never ran on slot 2, now
+  shows Slot 1 with SMS confirmation: set the slot again.
+- **Start-up channel, start-up zones and default roaming zone (D878UVII)** were written to the wrong
+  bytes. The start-up values belong at `0xd7`-`0xdb` (they went to `0xca`-`0xce`, where the auto repeater 1
+  frequencies overwrite them, so the radio never applied them); the default roaming zone belongs at
+  `0xdc` (it went to `0xd5` and replaced "address book sent with code"). Offsets as in qdmr
+  (`D878UVCodeplug::GeneralSettingsElement`).
+- **Power-on password characters and volume bar (D878UVII).** The password characters were written at
+  `0x10` of block `0x2500600`, over the second power-on line, while the decoder reads `0x20` (as in qdmr,
+  `BootSettingsElement`). The volume bar was written to `0x47` of block `0x2501400`, a byte of the first
+  call end tone frequency; the decoder reads `0x47` of block `0x2500000`.
+- **Opening an `.atd` file skipped the Prefabricated SMS section.** The loader of the optional settings
+  already stops on the next section and the caller then advanced once more, so the texts were always
+  empty after loading.
+- **Hot keys.** A digital call (call type 1 in mode Call) links its contact; the condition tested a call
+  type that does not exist, so no hot key was ever linked. "No contact" (`0xffffffff`) came back from a
+  file as contact 0 (it was read with `toInt()`). The pointer to the contact is initialised. The digital
+  call type column lists Group Call, Private Call, All Call, Hot Text, Call Tip and Status Message (it
+  offered Analog / Digital and showed blanks); the layout is qdmr's `HotKeyElement`.
+
+Verified with `xml-roundtrip-test checks` (new, 64 checks): every item above has a check that passes with
+this change and fails on the 0.11.0 sources with the field names adapted (29 of the 64 fail there). The old-format file check loads two
+channels exactly as 0.11.0 saved them and compares the bytes written to the radio with what 0.11.0
+wrote. Offsets and bits were compared with qdmr. `list-order-test synthetic` still reports 0 failures
+in 2 195 546 checks, and `xml-roundtrip-test` loses the same bytes through the file as before. The
+D890UV bits and the hot key contact link are not verified on a radio.
+
+### Tools
+- `xml-roundtrip-test checks` runs the deterministic checks (field offsets, `.atd` attribute names, loading
+  a file in the format of 0.11.0) in a few seconds, without the random images.
+
 ## [0.11.0] - 2026-11-15
 
 ### Added
