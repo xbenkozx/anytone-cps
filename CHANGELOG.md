@@ -11,6 +11,46 @@ these numbers: `0.0.1` is the last released version and `0.11.0` is the next one
 version is stored in the file `VERSION`; the build checks that the first heading below matches it,
 and the About window shows the version and this changelog.
 
+## [0.12.0] - 2026-12-15
+
+### Added
+- **Optional channel CSV columns** `APRS Report Type` (Off, Analog, Digital), `Digital APRS Report
+  Channel` (1-8), `Exclude Roaming`, `DMR Mode` (DMO Simplex, Repeater, DCDM/Double Slot, DCDM TS
+  Split; the older name "Simplex" is read as DMO Simplex) and `SMS Confirmation`. A missing column or
+  an empty cell leaves the channel as it is; a value that does not parse fails the import and names
+  the channel and the column. Verified by the new `csv-import-test`: every value of every column,
+  blank cells, absent columns, one invalid value per column.
+- **Quick Text (prefabricated SMS) is written to the radio** on the AT-D878UVII with firmware 4.00;
+  other models write nothing, and with no message in memory the radio's own are left alone. The
+  layout (bytemap, linked list, message banks of 0x800 bytes, one bank every `0x40000`, at most 99
+  bytes per message) is verified byte for byte in an in-memory radio image for 1, 3, 8, 9, 16, 17 and
+  100 messages, and by a write and read round trip, and 11 messages written to an AT-D878UVII (firmware 4.00) read back
+  from the radio in this layout.
+
+### Changed
+- **CSV import of Radio ID, Receive Group, Roaming Channel and Roaming Zone lists** fills the slots in
+  file order and refers to other lists by name; the `No.` column is not used. Every row is checked
+  (Radio ID 1-16777215; names 1-26, 1-32, 1-16 and 1-16 bytes; 1-64 members; frequencies in MHz
+  above 0 and below 1000; color code 0-14; slot 1 or 2; unique names; at most 250, 100, 250 and 64
+  entries) and a file with an invalid row is rejected as a whole, leaving the list as it was. The
+  problems are written to the log. Verified by `csv-import-test` with a file at and a file beyond
+  every limit.
+- **Contact CSV rows whose `No.` is outside the contact database** are one error (number of rows and
+  the first one) and the import fails; they were skipped with a debug line. Header-less contact
+  exports and files without a `No.` column still import, in file order.
+
+### Fixed
+- **PTT Prohibit** in the channel CSV set the Reverse flag instead. Verified: the new test fails on
+  the previous code and passes now.
+- **Receive Group Call List CSV** was read by the talk group parser and overwrote talk group slots;
+  it now has its own parser. Verified: all talk groups stay as they were.
+- **Crash on a Radio ID row with `No.` 0**, and Receive Group, Roaming Channel and Roaming Zone
+  files that imported nothing (see Changed). Verified: the Radio ID case of the test crashed on the
+  previous code.
+- **Zone import** kept the A and B channel index of the codeplug that was in memory; it resets them.
+- **Files imported before a failing file** were left unlinked, because `load()` returned before
+  `linkReferences()`. Verified by a zone file imported before a failing contact file.
+
 ## [0.11.1] - 2026-12-15
 
 ### Fixed
