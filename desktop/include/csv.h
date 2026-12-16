@@ -83,6 +83,9 @@ public:
     void parseZoneData();    
 
     QStringList headers;
+    // Problems that make a file unusable (unknown references, out-of-range values), found while parsing
+    // the last loaded file. load() prints them and fails when there are any.
+    QStringList errors;
     QVector<QHash<QString, QString>> data_list;
 
 signals:
