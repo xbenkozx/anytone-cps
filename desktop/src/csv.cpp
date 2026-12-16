@@ -596,6 +596,8 @@ void CsvList::parseChannelData(){
             else if(m.compare("Simplex", Qt::CaseInsensitive) == 0) ch->dmr_mode = 0;
             else badValue("DMR Mode");
         }
+        if(ch_data.contains("Contact") && !ch_data["Contact"].trimmed().isEmpty())
+            ch->temp_contact_name = ch_data["Contact"].trimmed();
     }
 }
 void CsvList::parseRepeaterListData(){

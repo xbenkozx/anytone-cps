@@ -11,6 +11,31 @@ these numbers: `0.0.1` is the last released version and `0.11.0` is the next one
 version is stored in the file `VERSION`; the build checks that the first heading below matches it,
 and the About window shows the version and this changelog.
 
+## [0.13.0] - 2026-12-15
+
+### Added
+- **`anytone-cli`, a headless command line tool for the AT-D878UVII (firmware 4.00)**, built with
+  `-DANYTONE_BUILD_CLI=ON` (off by default; the application build is unchanged, see `cli/README.md`).
+  `read` and `peek` read a radio, `build` changes an `.atd` codeplug from CSV and JSON files (channels, zones, scan
+  lists, talkgroups, radio IDs, receive groups, roaming, contacts, friends, FM broadcast list, hot keys, prefab SMS, every
+  `optional`/`aprs` setting and the start-up, memory and priority zones), `dryrun` encodes the codeplug into an
+  in-memory radio image, decodes it and compares every field, and `write --yes` repeats that comparison before it
+  programs the radio. Only `write` sends data to a radio. A mistyped or repeated flag, a text longer than its field,
+  a codeplug without channels, a failed comparison and every unresolved name stop the command before a port is opened
+  and exit non-zero (0 ok, 1 failure, 2 refused). Verified by the ctest `cli_roundtrip` (106 checks): every file flag
+  round-trips, all 321 settings keys survive encode and decode, bytes of the image are checked for the start-up,
+  memory and priority zones, channel bits, hot keys, prefab SMS and contact records, and each refusal is exercised
+  with a port path that does not exist. `read`, `peek` and `write` were not run against a radio.
+- **Friends list import** (`--friends`, `anytone-lib/memory/friends.*`): the friend flag is bit 4 of the Call Alert
+  byte of a private-call contact. Verified by a build, a `dryrun` round trip and a search for the contact record
+  with the flag in the encoded image.
+- **Optional `Contact` column in the channel CSV import**: the name of a talkgroup or contact, resolved after all
+  files are read (an unknown or ambiguous name is an error). CSV files without the column import as before. Verified
+  by the `cli_roundtrip` channel and `dryrun` checks.
+- **`tools/make_codeplug_csv.py`** writes channel, zone and scan list CSVs from a short JSON spec and rejects a spec it
+  cannot turn into a consistent codeplug (an incomplete `zone_order`, names over 16 bytes, an unknown tone, a duplicate
+  channel). Verified by the `cli_roundtrip` spec flow and seven rejection checks.
+
 ## [0.12.0] - 2026-12-15
 
 ### Added

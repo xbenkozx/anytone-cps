@@ -56,3 +56,10 @@ qt_add_executable(xml-roundtrip-test xml_roundtrip_test.cpp
 set_target_properties(xml-roundtrip-test PROPERTIES CXX_STANDARD 20 AUTOMOC ON)
 target_include_directories(xml-roundtrip-test PRIVATE ${CMAKE_SOURCE_DIR}/desktop/include)
 target_link_libraries(xml-roundtrip-test PRIVATE Qt6::Core Qt6::SerialPort anytone-lib)
+
+# Round trip of every anytone-cli file flag and setting, plus the safety refusals (needs -DANYTONE_BUILD_CLI=ON and bash):
+#   cmake --build build && ctest --test-dir build -R cli_roundtrip --output-on-failure
+find_program(ANYTONE_BASH bash)
+if(ANYTONE_BUILD_CLI AND ANYTONE_BASH)
+  add_test(NAME cli_roundtrip COMMAND ${ANYTONE_BASH} ${CMAKE_CURRENT_SOURCE_DIR}/cli_roundtrip/run.sh $<TARGET_FILE:anytone-cli>)
+endif()

@@ -115,6 +115,7 @@ namespace Anytone {
         QString temp_radio_id_name;
         QString temp_scan_list_name;
         QString temp_receive_group_name;
+        QString temp_contact_name;
 
         Talkgroup *contact = nullptr;
         RadioId *radioid = nullptr;

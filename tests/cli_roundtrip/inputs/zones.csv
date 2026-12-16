@@ -1,0 +1,3 @@
+No.,Zone Name,Zone Hide,Zone Channel Member,Zone Channel Member RX Frequency,Zone Channel Member TX Frequency,A Channel,A Channel RX Frequency,A Channel TX Frequency,B Channel,B Channel RX Frequency,B Channel TX Frequency
+1,SIMPLEX,0,GMRS 1|W2ABC North,462.56250|444.12500,462.56250|449.12500,W2ABC North,444.12500,449.12500,GMRS 1,462.56250,462.56250
+2,DMR,0,K2ABC TS1|K2ABC TS2|Bob Call,444.50000|444.50000|444.75000,449.50000|449.50000|449.75000,Bob Call,444.75000,449.75000,K2ABC TS2,444.50000,449.50000
