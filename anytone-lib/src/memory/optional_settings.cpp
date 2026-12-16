@@ -6,12 +6,12 @@ void Anytone::OptionalSettings::decode_D878UVII(QByteArray data_0000, QByteArray
     poweron_display_2 = data_0600.mid(0x10, 0xe);
     poweron_password = static_cast<uint8_t>(data_0000.at(0x7));
     poweron_password_char = QString(data_0600.mid(0x20, 0x8));
-    // Default (power-on) channel lives at 0xca-0xce (per qdmr), not 0xd7-0xdb
-    default_startup_channel = static_cast<uint8_t>(data_0000.at(0xca));
-    startup_zone_a = static_cast<uint8_t>(data_0000.at(0xcb));
-    startup_zone_b = static_cast<uint8_t>(data_0000.at(0xcc));
-    startup_channel_a = static_cast<uint8_t>(data_0000.at(0xcd));
-    startup_channel_b = static_cast<uint8_t>(data_0000.at(0xce));
+    // qdmr D878UV general settings: defaultChannels 0xd7, zones A/B 0xd8/0xd9, channels A/B 0xda/0xdb.
+    default_startup_channel = static_cast<uint8_t>(data_0000.at(0xd7));
+    startup_zone_a = static_cast<uint8_t>(data_0000.at(0xd8));
+    startup_zone_b = static_cast<uint8_t>(data_0000.at(0xd9));
+    startup_channel_a = static_cast<uint8_t>(data_0000.at(0xda));
+    startup_channel_b = static_cast<uint8_t>(data_0000.at(0xdb));
     startup_gps_test = static_cast<uint8_t>(data_0000.at(0xeb));
     startup_reset = static_cast<uint8_t>(data_0000.at(0xec));
 
@@ -219,7 +219,7 @@ void Anytone::OptionalSettings::decode_D878UVII(QByteArray data_0000, QByteArray
     auto_roaming_start_condition = static_cast<uint8_t>(data_0000.at(0xe0));
     auto_roaming_fixed_time = static_cast<uint8_t>(data_0000.at(0xba));
     roaming_effect_wait_time = static_cast<uint8_t>(data_0000.at(0xbf));
-    roaming_zone = static_cast<uint8_t>(data_0000.at(0xd5));
+    roaming_zone = static_cast<uint8_t>(data_0000.at(0xdc));   // qdmr defaultRoamingZone; 0xd5 is address_book_sent_with_code
     auto_repeater_1_min_freq_vhf = Int::fromBytes(data_0000.mid(0xc4,4));
     auto_repeater_1_max_freq_vhf = Int::fromBytes(data_0000.mid(0xc8,4));
     auto_repeater_1_min_freq_uhf = Int::fromBytes(data_0000.mid(0xcc,4));
@@ -540,15 +540,14 @@ void Anytone::OptionalSettings::encode_D878UVII(QByteArray &data_2500000, QByteA
         poweron_display_2.leftJustified(0xe, '\0', true)
     );
     data_2500000[0x7] = poweron_password;
-    data_2500600.replace(0x10, 8, 
+    data_2500600.replace(0x20, 8, 
         poweron_password_char.toUtf8().leftJustified(8, '\0', true)
     );
-    // Default (power-on) channel lives at 0xca-0xce (per qdmr), not 0xd7-0xdb
-    data_2500000[0xca] = default_startup_channel;
-    data_2500000[0xcb] = startup_zone_a;
-    data_2500000[0xcc] = startup_zone_b;
-    data_2500000[0xcd] = startup_channel_a;
-    data_2500000[0xce] = startup_channel_b;
+    data_2500000[0xd7] = default_startup_channel;
+    data_2500000[0xd8] = startup_zone_a;
+    data_2500000[0xd9] = startup_zone_b;
+    data_2500000[0xda] = startup_channel_a;
+    data_2500000[0xdb] = startup_channel_b;
     data_2500000[0xeb] = startup_gps_test;
     data_2500000[0xec] = startup_reset;
 
@@ -583,7 +582,7 @@ void Anytone::OptionalSettings::encode_D878UVII(QByteArray &data_2500000, QByteA
     if(display_time_slot) Bit::set(&data_2501400_bytes[0x40], 1);
     if(display_color_code) Bit::set(&data_2501400_bytes[0x40], 2);
     data_2501400[0x42] = date_display_format;
-    data_2501400[0x47] = volume_bar;
+    data_2500000[0x47] = volume_bar;
 
     // Work Mode
     data_2500000[0x01] = display_mode;
@@ -778,7 +777,7 @@ void Anytone::OptionalSettings::encode_D878UVII(QByteArray &data_2500000, QByteA
     data_2500000[0xe0] = auto_roaming_start_condition;
     data_2500000[0xba] = auto_roaming_fixed_time;
     data_2500000[0xbf] = roaming_effect_wait_time;
-    data_2500000[0xd5] = roaming_zone;
+    data_2500000[0xdc] = roaming_zone;
     data_2500000.replace(0xc4, 4, Int::toBytes(auto_repeater_1_min_freq_vhf, 4));
     data_2500000.replace(0xc8, 4, Int::toBytes(auto_repeater_1_max_freq_vhf, 4));
     data_2500000.replace(0xcc, 4, Int::toBytes(auto_repeater_1_min_freq_uhf, 4));

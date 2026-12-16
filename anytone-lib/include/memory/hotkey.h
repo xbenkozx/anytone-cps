@@ -11,6 +11,9 @@ namespace Anytone {
     class Talkgroup;
     class HotkeyKey {
     public:
+        // Labels of digi_call_type 0..5; 0xff is off.
+        static const QStringList digi_call_type_names;
+
         QString name;
         uint8_t mode = 1;
         uint8_t menu = 0;
@@ -18,7 +21,7 @@ namespace Anytone {
         uint32_t call_obj = 0xffffffff;
         uint8_t digi_call_type = 0xff;
         uint8_t content = 0;
-        Talkgroup *talkgroup;
+        Talkgroup *talkgroup = nullptr;
     };
 
     class AnalogQuickCall {
